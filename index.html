@@ -36,6 +36,18 @@
     label { display: block; margin: 10px 0 4px; }
     .actions { align-items: center; gap: 8px; }
     input { width: 100%; flex: 1 1 10rem; min-width: 0; }
+
+.weather-poem { margin: 18px 0 4px; padding: 4px 0 4px 14px; border-inline-start: 3px solid #91b5a5; }
+.weather-poem[hidden] { display: none; }
+.weather-poem summary { list-style: none; cursor: pointer; padding: 5px 0; color: #254d48; }
+.weather-poem summary::-webkit-details-marker { display: none; }
+.weather-poem summary:focus-visible { outline: 2px solid #247762; outline-offset: 3px; }
+#poem-line { display: block; font: 1.08rem/1.65 "Songti SC", "Noto Serif CJK SC", serif; }
+#poem-credit, .poem-toggle { font-size: .875rem; color: #526a69; }
+.poem-toggle { margin-inline-start: 8px; }
+.poem-toggle::after { content: "展开全诗"; }
+.weather-poem[open] .poem-toggle::after { content: "收起"; }
+#poem-full { white-space: pre-line; margin: 8px 0 4px; font-size: 1rem; line-height: 1.85; color: #314e49; }
   </style>
 </head>
 <body>
@@ -59,7 +71,10 @@
     <aside>
       <h2>给陈令瑜的提醒</h2>
       <p id="greeting" aria-live="polite">今天辛苦啦，学累了就起来走走。</p>
-      <blockquote>“学而时习之，不亦说乎？”——《论语》</blockquote>
+      <details id="poem" class="weather-poem" hidden>
+        <summary><span id="poem-line"></span><span id="poem-credit"></span><span class="poem-toggle" aria-hidden="true"></span></summary>
+        <p id="poem-full"></p>
+      </details>
       <details>
         <summary>生成 AI 好友问候</summary>
         <p class="note">使用你自己的 DeepSeek API 密钥。密钥仅在本页使用，请求直接发往 DeepSeek，按你的账户计费。</p>
@@ -72,11 +87,94 @@
     </aside>
   </main>
   <script>
+// Each excerpt is one couplet from the full text. Scene names describe the conditions used to select it.
+const weatherPoems = [
+  ['春夜细雨','杜甫','春夜喜雨',1,['好雨知时节，当春乃发生。','随风潜入夜，润物细无声。','野径云俱黑，江船火独明。','晓看红湿处，花重锦官城。']],
+  ['春日细雨','韩愈','早春呈水部张十八员外·其一',0,['天街小雨润如酥，草色遥看近却无。','最是一年春好处，绝胜烟柳满皇都。']],
+  ['春日细雨','张志和','渔歌子',1,['西塞山前白鹭飞，桃花流水鳜鱼肥。','青箬笠，绿蓑衣，斜风细雨不须归。']],
+  ['春晴','杜甫','绝句二首·其一',0,['迟日江山丽，春风花草香。','泥融飞燕子，沙暖睡鸳鸯。']],
+  ['春晴','朱熹','春日',1,['胜日寻芳泗水滨，无边光景一时新。','等闲识得东风面，万紫千红总是春。']],
+  ['春风','贺知章','咏柳',1,['碧玉妆成一树高，万条垂下绿丝绦。','不知细叶谁裁出，二月春风似剪刀。']],
+  ['春日细雨','志南','绝句',1,['古木阴中系短篷，杖藜扶我过桥东。','沾衣欲湿杏花雨，吹面不寒杨柳风。']],
+  ['夏晴','杨万里','小池',0,['泉眼无声惜细流，树阴照水爱晴柔。','小荷才露尖尖角，早有蜻蜓立上头。']],
+  ['夏晴','杨万里','晓出净慈寺送林子方·其二',1,['毕竟西湖六月中，风光不与四时同。','接天莲叶无穷碧，映日荷花别样红。']],
+  ['夏晴','范成大','四时田园杂兴·其二十五',0,['梅子金黄杏子肥，麦花雪白菜花稀。','日长篱落无人过，惟有蜻蜓蛱蝶飞。']],
+  ['夏日骤雨','苏轼','六月二十七日望湖楼醉书·其一',0,['黑云翻墨未遮山，白雨跳珠乱入船。','卷地风来忽吹散，望湖楼下水如天。']],
+  ['秋晴','刘禹锡','秋词二首·其一',1,['自古逢秋悲寂寥，我言秋日胜春朝。','晴空一鹤排云上，便引诗情到碧霄。']],
+  ['秋暮','杜牧','山行',1,['远上寒山石径斜，白云生处有人家。','停车坐爱枫林晚，霜叶红于二月花。']],
+  ['秋夜','杜牧','秋夕',1,['银烛秋光冷画屏，轻罗小扇扑流萤。','天阶夜色凉如水，卧看牵牛织女星。']],
+  ['晴暮','李商隐','乐游原',1,['向晚意不适，驱车登古原。','夕阳无限好，只是近黄昏。']],
+  ['晴暮','王之涣','登鹳雀楼',0,['白日依山尽，黄河入海流。','欲穷千里目，更上一层楼。']],
+  ['晴夜','李白','夜宿山寺',0,['危楼高百尺，手可摘星辰。','不敢高声语，恐惊天上人。']],
+  ['冬寒','王安石','梅花',0,['墙角数枝梅，凌寒独自开。','遥知不是雪，为有暗香来。']],
+  ['夜雾','白居易','花非花',0,['花非花，雾非雾。','夜半来，天明去。','来如春梦几多时？去似朝云无觅处。']],
+  ['晨雾','李清照','渔家傲·天接云涛连晓雾',0,['天接云涛连晓雾，星河欲转千帆舞。','仿佛梦魂归帝所，闻天语，殷勤问我归何处。','我报路长嗟日暮，学诗谩有惊人句。','九万里风鹏正举。风休住，蓬舟吹取三山去！']],
+  ['秋夜雨','李商隐','夜雨寄北',0,['君问归期未有期，巴山夜雨涨秋池。','何当共剪西窗烛，却话巴山夜雨时。']],
+  ['中秋晴夜','张九龄','望月怀远',0,['海上生明月，天涯共此时。','情人怨遥夜，竟夕起相思。','灭烛怜光满，披衣觉露滋。','不堪盈手赠，还寝梦佳期。']]
+];
+
+function weatherPoemScene(current) {
+  const code = current.weather_code;
+  const month = Number(current.time.slice(5, 7));
+  const hour = Number(current.time.slice(11, 13));
+  const spring = month >= 3 && month <= 5;
+  const summer = month >= 6 && month <= 8;
+  const autumn = month >= 9 && month <= 11;
+  const daylight = current.is_day === 1;
+  const night = current.is_day === 0;
+  if (!daylight && !night) return '';
+  if ([45, 48].includes(code)) {
+    if (hour >= 5 && hour < 9) return '晨雾';
+    return night ? '夜雾' : '';
+  }
+  if (spring && [51, 53, 61].includes(code)) return night ? '春夜细雨' : '春日细雨';
+  if (summer && daylight && [65, 82].includes(code)) return '夏日骤雨';
+  if (autumn && night && [51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return '秋夜雨';
+  if (code !== 0 && code !== 1) return '';
+  if (night) {
+    if (autumn && hour >= 19 && hour <= 23) {
+      try {
+        const lunar = new Intl.DateTimeFormat('en-u-ca-chinese', {month:'numeric', day:'numeric', timeZone:'Asia/Shanghai'});
+        const parts = lunar.formatToParts(new Date(current.time + '+08:00'));
+        if (parts.some(p => p.type === 'month' && p.value === '8') &&
+            parts.some(p => p.type === 'day' && ['14','15','16'].includes(p.value))) return '中秋晴夜';
+      } catch { /* Other clear-night verses also work without lunar-calendar support. */ }
+    }
+    return autumn ? '秋夜' : '晴夜';
+  }
+  if (hour >= 17 && hour <= 18) return autumn ? '秋暮' : '晴暮';
+  if (spring && current.wind_speed_10m >= 2 && current.wind_speed_10m <= 5) return '春风';
+  if (spring) return '春晴';
+  if (summer) return '夏晴';
+  if (autumn) return '秋晴';
+  return current.temperature_2m <= 12 ? '冬寒' : '';
+}
+
+function displayWeatherPoem(current) {
+  const panel = document.getElementById('poem');
+  const scene = weatherPoemScene(current);
+  const choices = weatherPoems.filter(poem => poem[0] === scene);
+  if (!choices.length) {
+    panel.hidden = true;
+    panel.open = false;
+    return;
+  }
+  const day = Math.floor(Date.parse(current.time.slice(0, 10) + 'T00:00:00Z') / 86400000);
+  const [, author, title, excerpt, lines] = choices[day % choices.length];
+  const credit = author + '《' + title + '》';
+  if (document.getElementById('poem-credit').textContent !== credit) panel.open = false;
+  document.getElementById('poem-line').textContent = lines[excerpt];
+  document.getElementById('poem-credit').textContent = credit;
+  document.getElementById('poem-full').textContent = lines.join('\n');
+  panel.hidden = false;
+}
+
     const byId = id => document.getElementById(id);
     const forecast = new URL('https://api.open-meteo.com/v1/forecast');
     forecast.search = new URLSearchParams({
       latitude: '24.51', longitude: '117.65', timezone: 'Asia/Shanghai', forecast_days: '1',
-      current: 'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code',
+      current: 'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,is_day,wind_speed_10m',
+      wind_speed_unit: 'ms',
       daily: 'precipitation_probability_max'
     });
     const conditions = {
@@ -110,6 +208,7 @@
       byId('reload').textContent = '正在获取…';
       byId('status').textContent = '正在获取漳州天气…';
       byId('weather').hidden = true;
+      byId('poem').hidden = true;
       const request = new AbortController();
       const timer = setTimeout(() => request.abort(), 8000);
       try {
@@ -129,6 +228,7 @@
         byId('valid').dateTime = current.time + '+08:00';
         byId('valid').textContent = current.time.slice(5).replace('T', ' ');
         latestWeather = { 城市: '漳州', 北京时间: current.time, 气温: byId('temp').textContent, 天气: condition, 出行提示: advice };
+        displayWeatherPoem(current);
         byId('weather').hidden = false;
         byId('status').textContent = '';
         byId('reload').textContent = '刷新天气';
