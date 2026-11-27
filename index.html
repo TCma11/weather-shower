@@ -89,6 +89,7 @@
   <script>
 // Each excerpt is one couplet from the full text. Scene names describe the conditions used to select it.
 const weatherPoems = [
+  ['秋夜多云','苏轼','水调歌头·明月几时有',5,['明月几时有？把酒问青天。','不知天上宫阙，今夕是何年。','我欲乘风归去，又恐琼楼玉宇，高处不胜寒。','起舞弄清影，何似在人间。','转朱阁，低绮户，照无眠。不应有恨，何事长向别时圆？','人有悲欢离合，月有阴晴圆缺，此事古难全。','但愿人长久，千里共婵娟。']],
   ['春夜细雨','杜甫','春夜喜雨',1,['好雨知时节，当春乃发生。','随风潜入夜，润物细无声。','野径云俱黑，江船火独明。','晓看红湿处，花重锦官城。']],
   ['春日细雨','韩愈','早春呈水部张十八员外·其一',0,['天街小雨润如酥，草色遥看近却无。','最是一年春好处，绝胜烟柳满皇都。']],
   ['春日细雨','张志和','渔歌子',1,['西塞山前白鹭飞，桃花流水鳜鱼肥。','青箬笠，绿蓑衣，斜风细雨不须归。']],
@@ -130,6 +131,7 @@ function weatherPoemScene(current) {
   if (spring && [51, 53, 61].includes(code)) return night ? '春夜细雨' : '春日细雨';
   if (summer && daylight && [65, 82].includes(code)) return '夏日骤雨';
   if (autumn && night && [51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return '秋夜雨';
+  if (autumn && night && code === 2) return '秋夜多云';
   if (code !== 0 && code !== 1) return '';
   if (night) {
     if (autumn && hour >= 19 && hour <= 23) {
